@@ -39,6 +39,7 @@ export function useUrlSync(
   allChannels: string[],
   profileIndex: number,
   query: string,
+  isMobile: boolean,
   onNavigate: (state: UrlState) => void,
 ) {
   const prevVideoRef = useRef(videoId);
@@ -51,8 +52,15 @@ export function useUrlSync(
     if (url !== window.location.pathname + window.location.search) {
       const videoChanged = videoId !== prevVideoRef.current;
       const profileChanged = profileIndex !== prevProfileRef.current;
-      if (videoChanged || profileChanged) {
+      // On mobile the player is a layer over the feed: opening it adds one entry,
+      // and nothing that happens inside it does, so Back always returns to the feed.
+      const opened = videoId !== null && prevVideoRef.current === null;
+      if (isMobile && opened) {
+        window.history.pushState({ playerLayer: true }, "", url);
+      } else if (profileChanged || (videoChanged && !isMobile)) {
         window.history.pushState(null, "", url);
+      } else if (isMobile) {
+        window.history.replaceState(videoId ? window.history.state : null, "", url);
       } else {
         // Typing in the search box shouldn't add a history entry per keystroke.
         window.history.replaceState(null, "", url);
@@ -60,7 +68,7 @@ export function useUrlSync(
     }
     prevVideoRef.current = videoId;
     prevProfileRef.current = profileIndex;
-  }, [videoId, selectedChannels, allChannels, profileIndex, query]);
+  }, [videoId, selectedChannels, allChannels, profileIndex, query, isMobile]);
 
   useEffect(() => {
     const onPopState = () => {

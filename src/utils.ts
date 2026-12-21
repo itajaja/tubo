@@ -2,6 +2,7 @@ export interface ChannelInfo {
   handle: string;
   title: string;
   uploadsPlaylistId: string;
+  thumbnail?: string;
 }
 
 export function formatDuration(seconds: number): string {
@@ -30,4 +31,17 @@ export function timeAgo(dateStr: string): string {
     if (n >= 1) return `${n}${label} ago`;
   }
   return "just now";
+}
+
+/** Heading a video falls under in the date-sorted mobile feed. */
+export function dateGroup(dateStr: string): string {
+  const date = new Date(dateStr);
+  const today = new Date();
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(today) - startOfDay(date)) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return "Past week";
+  if (days < 30) return "Past month";
+  return date.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }

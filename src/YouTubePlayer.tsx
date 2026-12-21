@@ -31,22 +31,30 @@ function loadYTApi(): Promise<void> {
 }
 
 export interface YouTubePlayerHandle {
+  play: () => void;
+  restart: () => void;
   pause: () => void;
 }
 
 const YouTubePlayer = forwardRef<YouTubePlayerHandle, {
   videoId: string;
   onEnded?: () => void;
-}>(({ videoId, onEnded }, ref) => {
+  onPlayingChange?: (playing: boolean) => void;
+  className?: string;
+}>(({ videoId, onEnded, onPlayingChange, className = "" }, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
-  const onEndedRef = useRef(onEnded);
-  onEndedRef.current = onEnded;
+  const readyRef = useRef(false);
+  const latest = useRef({ videoId, onEnded, onPlayingChange });
+  latest.current = { videoId, onEnded, onPlayingChange };
 
   useImperativeHandle(ref, () => ({
-    pause: () => {
-      playerRef.current?.pauseVideo?.();
+    play: () => playerRef.current?.playVideo?.(),
+    restart: () => {
+      playerRef.current?.seekTo?.(0, true);
+      playerRef.current?.playVideo?.();
     },
+    pause: () => playerRef.current?.pauseVideo?.(),
   }));
 
   useEffect(() => {
@@ -60,18 +68,28 @@ const YouTubePlayer = forwardRef<YouTubePlayerHandle, {
       const el = document.createElement("div");
       containerRef.current.appendChild(el);
 
+      const initialId = latest.current.videoId;
       playerRef.current = new window.YT.Player(el, {
-        videoId,
+        videoId: initialId,
         playerVars: {
           autoplay: 1,
           rel: 0,
+          // Without this iPhones force every video into the native fullscreen player.
+          playsinline: 1,
           origin: window.location.origin,
         },
         events: {
-          onStateChange: (event: any) => {
-            if (event.data === window.YT.PlayerState.ENDED) {
-              onEndedRef.current?.();
+          onReady: () => {
+            if (destroyed) return;
+            readyRef.current = true;
+            if (latest.current.videoId !== initialId) {
+              playerRef.current.loadVideoById(latest.current.videoId);
             }
+          },
+          onStateChange: (event: any) => {
+            const { PLAYING, BUFFERING, ENDED } = window.YT.PlayerState;
+            latest.current.onPlayingChange?.(event.data === PLAYING || event.data === BUFFERING);
+            if (event.data === ENDED) latest.current.onEnded?.();
           },
         },
       });
@@ -79,18 +97,28 @@ const YouTubePlayer = forwardRef<YouTubePlayerHandle, {
 
     return () => {
       destroyed = true;
+      readyRef.current = false;
       if (playerRef.current?.destroy) {
         playerRef.current.destroy();
         playerRef.current = null;
       }
     };
+  }, []);
+
+  // Reuse the player between videos: mobile browsers tie autoplay permission to
+  // the iframe the user tapped, so a fresh one would stall when the queue advances.
+  const loadedIdRef = useRef(videoId);
+  useEffect(() => {
+    if (loadedIdRef.current === videoId) return;
+    loadedIdRef.current = videoId;
+    if (readyRef.current) playerRef.current.loadVideoById(videoId);
   }, [videoId]);
 
   return (
     <div
       ref={containerRef}
       id="tubo-player"
-      className="w-full aspect-video [&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full [&_iframe]:rounded-xl"
+      className={`[&>div]:w-full [&>div]:h-full [&_iframe]:w-full [&_iframe]:h-full ${className}`}
     />
   );
 });

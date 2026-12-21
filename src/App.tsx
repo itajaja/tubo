@@ -24,9 +24,11 @@ import { User } from "firebase/auth";
 import VideoCard from "./VideoCard";
 import ChannelPills from "./ChannelPills";
 import ProfileSwitcher from "./ProfileSwitcher";
-import SettingsPanel from "./SettingsPanel";
+import SettingsPanel, { SettingsContent } from "./SettingsPanel";
 import ImportWizard from "./ImportWizard";
-import YouTubePlayer, { YouTubePlayerHandle } from "./YouTubePlayer";
+import WatchPane from "./WatchPane";
+import MobileBrowse, { MobileTab } from "./MobileBrowse";
+import { useIsMobile } from "./useIsMobile";
 
 function SignInScreen() {
   const [signingIn, setSigningIn] = useState(false);
@@ -44,7 +46,7 @@ function SignInScreen() {
   };
 
   return (
-    <div className="flex items-center justify-center h-screen bg-[#1c1714] text-[#c4b5a0]">
+    <div className="flex items-center justify-center h-dvh bg-[#1c1714] text-[#c4b5a0]">
       <div className="max-w-md w-full p-5 md:p-8 space-y-4 bg-[#252019] rounded-2xl border border-[#3a332a] mx-4 text-center">
         <h1 className="text-2xl font-bold text-[#d4c5b0]">Tubo</h1>
         <p className="text-sm text-[#8a7e6e]">
@@ -54,7 +56,7 @@ function SignInScreen() {
         <button
           onClick={handleSignIn}
           disabled={signingIn}
-          className="w-full py-2 rounded-lg bg-[#7a6a50] hover:bg-[#8a7a60] text-[#1c1714] font-medium cursor-pointer disabled:opacity-50"
+          className="w-full py-3 md:py-2 rounded-lg bg-[#7a6a50] hover:bg-[#8a7a60] text-[#1c1714] font-medium cursor-pointer disabled:opacity-50"
         >
           {signingIn ? "Signing in..." : "Sign in with Google"}
         </button>
@@ -111,7 +113,7 @@ export default function App() {
   // Loading state
   if (user === undefined) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[#1c1714] text-[#5a5044]">
+      <div className="flex items-center justify-center h-dvh bg-[#1c1714] text-[#5a5044]">
         Loading...
       </div>
     );
@@ -179,12 +181,11 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     return new Set(channels);
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const playerRef = useRef<YouTubePlayerHandle>(null);
-  const dragRef = useRef<{ startX: number; startY: number; dragging: boolean; offset: number; decided: boolean } | null>(null);
-  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const isMobile = useIsMobile();
+  const [tab, setTab] = useState<MobileTab>(initialUrlState.query ? "search" : "videos");
+  // Mobile only: the player is docked above the tab bar instead of full-screen.
+  const [minimized, setMinimized] = useState(false);
   const [listScrolled, setListScrolled] = useState(false);
   const [queue, setQueue] = useState<VideoWithDetails[]>([]);
   const [searchQuery, setSearchQuery] = useState(initialUrlState.query ?? "");
@@ -205,6 +206,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   const loadMoreRef = useRef<(() => Promise<void>) | null>(null);
   const genRef = useRef(0);
   const loadingMoreRef = useRef(false);
+  const loadIdRef = useRef(0);
   const pendingVideoIdRef = useRef<string | null>(initialUrlState.videoId);
 
   // Wrap YouTube API calls with token refresh on 401
@@ -221,78 +223,12 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     }
   }, []);
 
-  // Edge swipe to open drawer
-  useEffect(() => {
-    const onTouchStart = (e: TouchEvent) => {
-      if (window.innerWidth >= 768) return;
-      const touch = e.touches[0];
-      if (touch.clientX < 20) {
-        dragRef.current = { startX: touch.clientX, startY: touch.clientY, dragging: false, offset: 0, decided: false };
-      }
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      const drag = dragRef.current;
-      if (!drag || drag.dragging) return;
-      const touch = e.touches[0];
-      const dx = touch.clientX - drag.startX;
-      const dy = touch.clientY - drag.startY;
-      if (!drag.decided) {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-        if (Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; return; }
-        drag.decided = true;
-      }
-      if (dx > 10) {
-        drag.dragging = true;
-        setSidebarOpen(true);
-      }
-    };
-    const onTouchEnd = () => { dragRef.current = null; };
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    return () => {
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", onTouchEnd);
-    };
-  }, []);
-
-  // Drawer drag-to-close
-  const onDrawerTouchStart = useCallback((e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    dragRef.current = { startX: touch.clientX, startY: touch.clientY, dragging: false, offset: 0, decided: false };
-  }, []);
-
-  const onDrawerTouchMove = useCallback((e: React.TouchEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const touch = e.touches[0];
-    const dx = touch.clientX - drag.startX;
-    const dy = touch.clientY - drag.startY;
-    if (!drag.decided) {
-      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dy) > Math.abs(dx)) { dragRef.current = null; setDragOffset(null); return; }
-      drag.decided = true;
-    }
-    const offset = Math.min(0, dx);
-    drag.offset = offset;
-    drag.dragging = true;
-    setDragOffset(offset);
-  }, []);
-
-  const onDrawerTouchEnd = useCallback(() => {
-    const drag = dragRef.current;
-    if (drag?.dragging) {
-      const drawerWidth = drawerRef.current?.offsetWidth || 300;
-      if (Math.abs(drag.offset) > drawerWidth * 0.3) {
-        setSidebarOpen(false);
-      }
-    }
-    dragRef.current = null;
-    setDragOffset(null);
-  }, []);
-
   const loadVideos = useCallback(async () => {
+    // A slower load for the previous profile must not overwrite this one, and
+    // neither must a page that loadMore requested before it.
+    const loadId = ++loadIdRef.current;
+    const isStale = () => loadId !== loadIdRef.current;
+    genRef.current++;
     setLoading(true);
     setError(null);
     pageTokensRef.current = {};
@@ -304,6 +240,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
           return ch ? { handle, ...ch } : null;
         })
       );
+      if (isStale()) return;
       const resolved = channelResults
         .filter((r) => r.status === "fulfilled" && r.value != null)
         .map((r) => (r as PromiseFulfilledResult<any>).value as ChannelInfo);
@@ -317,6 +254,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
       const videoResults = await Promise.allSettled(
         resolved.map((ch) => withRetry(() => getLatestVideos(ch.uploadsPlaylistId, ch.handle)))
       );
+      if (isStale()) return;
       const allVideos: VideoWithDetails[] = [];
       const tokens: Record<string, string> = {};
       videoResults.forEach((r, i) => {
@@ -352,9 +290,9 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
         }
       }
     } catch (err: any) {
-      setError(err.message);
+      if (!isStale()) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }, [markWatched, channels, withRetry]);
 
@@ -419,7 +357,9 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
           loadMoreRef.current?.();
         }
       },
-      { rootMargin: "200px" }
+      // The mobile feed scrolls in its own container, and rootMargin only takes
+      // effect there when that container is the root.
+      { root: el.closest("[data-scroll]"), rootMargin: isMobile ? "600px" : "200px" }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -431,20 +371,24 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   }, [profiles, activeProfileId]);
 
   useUrlSync(
-    selectedVideo?.videoId ?? null,
+    isMobile && minimized ? null : selectedVideo?.videoId ?? null,
     selectedChannels,
     channels,
     profileIndex,
-    searchQuery,
+    isMobile && tab !== "search" ? "" : searchQuery,
+    isMobile,
     (parsed) => {
-      setSearchQuery(parsed.query ?? "");
+      if (!isMobile || parsed.query) setSearchQuery(parsed.query ?? "");
       if (parsed.videoId) {
+        setMinimized(false);
         const found = videos.find(v => v.videoId === parsed.videoId);
         if (found) {
           setSelectedVideo(found);
         } else {
           withRetry(() => getVideoById(parsed.videoId!)).then(v => setSelectedVideo(v));
         }
+      } else if (isMobile) {
+        setMinimized(true); // going back docks the player and keeps it playing
       } else {
         setSelectedVideo(null);
       }
@@ -492,7 +436,8 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     setSelectedChannels((prev) => {
       const next = new Set(prev);
       next.delete(handle);
-      return next;
+      // Removing the only channel in the filter would leave nothing selected.
+      return next.size > 0 ? next : new Set(channels.filter((c) => c !== handle));
     });
     setVideos((prev) => prev.filter((v) => v.handle !== handle));
   };
@@ -558,16 +503,33 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     setQueue((prev) => prev.filter((v) => v.videoId !== videoId));
   }, []);
 
-  const playNext = useCallback(() => {
-    setQueue((prev) => {
-      if (prev.length === 0) return prev;
-      const [next, ...rest] = prev;
-      markWatched(next.videoId);
-      setSelectedVideo(next);
-      setSidebarOpen(false);
-      return rest;
-    });
-  }, [markWatched]);
+  const openVideo = (video: VideoWithDetails) => {
+    removeFromQueue(video.videoId); // it's playing now, not next
+    markWatched(video.videoId);
+    setSelectedVideo(video);
+    setMinimized(false);
+  };
+
+  // Leaves `minimized` alone, so the queue can advance while the player is docked.
+  const playQueued = (videoId: string) => {
+    const video = queue.find((v) => v.videoId === videoId);
+    if (!video) return;
+    removeFromQueue(videoId);
+    markWatched(videoId);
+    setSelectedVideo(video);
+  };
+
+  const minimizePlayer = () => {
+    // Undo the history entry that opening the player added; the popstate
+    // handler then docks it, exactly as the system back gesture would.
+    if (window.history.state?.playerLayer) window.history.back();
+    else setMinimized(true);
+  };
+
+  const closePlayer = () => {
+    if (isMobile && !minimized && window.history.state?.playerLayer) window.history.back();
+    setSelectedVideo(null);
+  };
 
   const handleImport = (assignments: Map<string, string>) => {
     updateConfig((prev) => {
@@ -581,16 +543,12 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
       });
       return { ...prev, profiles: updated };
     });
+    const visible = [...assignments]
+      .filter(([, pid]) => isAllProfile || pid === activeProfileId)
+      .map(([handle]) => handle);
+    setSelectedChannels((prev) => new Set([...prev, ...visible]));
     setImportOpen(false);
   };
-
-  const handlePip = useCallback(async () => {
-    if (!("documentPictureInPicture" in window) || !selectedVideo) return;
-    playerRef.current?.pause();
-    const pip = await (window as any).documentPictureInPicture.requestWindow({ width: 640, height: 360 });
-    pip.document.write(`<!doctype html><html><head><style>*{margin:0;padding:0}body{background:#141110}iframe{width:100vw;height:100vh;border:none}</style></head><body><iframe src="https://www.youtube.com/embed/${selectedVideo.videoId}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></body></html>`);
-    pip.document.close();
-  }, [selectedVideo]);
 
   useEffect(() => {
     document.title = selectedVideo ? `${selectedVideo.title} · Tubo` : "Tubo";
@@ -619,7 +577,6 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
 
   const isSearching = searchQuery.trim().length >= 2;
 
-  const hasPip = "documentPictureInPicture" in window;
   const allSelected = selectedChannels.size === channels.length;
 
   // Safe-to-display watermark, so the merged feed stays correctly date-sorted.
@@ -654,31 +611,74 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     .filter((v) => new Date(v.publishedAt).getTime() >= cutoff)
     .filter((v) => !filterShorts || v.duration === 0 || v.duration > 180);
 
+  const hasMore = relevantHandles.some((h) => pageTokens[h]);
+  const queuedIds = new Set(queue.map((v) => v.videoId));
+
+  const settingsProps = {
+    channels,
+    channelInfos,
+    activeProfile: currentProfile,
+    filterShorts,
+    userName: user.displayName || "",
+    userPhoto: user.photoURL || "",
+    onAdd: handleAddChannel,
+    onRemove: handleRemoveChannel,
+    onUpdateProfile: (updates: { name?: string; emoji?: string }) => {
+      updateConfig((prev) => ({
+        ...prev,
+        profiles: prev.profiles.map((p) => (p.id === activeProfileId ? { ...p, ...updates } : p)),
+      }));
+    },
+    onToggleFilterShorts: () => updateConfig((prev) => ({ ...prev, filterShorts: !prev.filterShorts })),
+    onSignOut: handleSignOut,
+    onImportSubscriptions: () => { setSettingsOpen(false); setImportOpen(true); },
+  };
+
   return (
-    <div className="flex h-dvh bg-[#1c1714] text-[#c4b5a0]">
-      {/* Backdrop */}
-      {selectedVideo && (
-        <div
-          className={`md:hidden fixed inset-0 z-40 bg-black/60 transition-opacity duration-300 ${sidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-          onClick={() => setSidebarOpen(false)}
+    <div className={`flex h-dvh bg-[#1c1714] text-[#c4b5a0] ${isMobile ? "" : "pt-[env(safe-area-inset-top)]"}`}>
+      {isMobile ? (
+        <MobileBrowse
+          tab={tab}
+          onTab={setTab}
+          inert={selectedVideo !== null && !minimized}
+          playerOpen={selectedVideo !== null}
+          feed={{
+            profiles,
+            profile: currentProfile,
+            onSwitchProfile: switchProfile,
+            onAddProfile: handleAddProfile,
+            channelInfos,
+            selectedChannels,
+            onSelectChannels: setSelectedChannels,
+            videos: filteredVideos,
+            loading,
+            error,
+            onRefresh: loadVideos,
+            hasMore,
+            sentinelRef,
+            watchedIds,
+            queuedIds,
+            activeVideoId: selectedVideo?.videoId,
+            onOpen: openVideo,
+            onToggleQueue: (v) => (queuedIds.has(v.videoId) ? removeFromQueue(v.videoId) : addToQueue(v)),
+            onManageChannels: () => setTab("settings"),
+          }}
+          search={{ query: searchQuery, onQuery: setSearchQuery, results: searchResults, searching }}
+          queue={queue}
+          onPlayQueued={(id) => { playQueued(id); setMinimized(false); }}
+          settings={
+            <SettingsContent
+              key={activeProfileId}
+              {...settingsProps}
+              onDeleteProfile={realProfiles.length > 1 ? () => handleDeleteProfile(activeProfileId) : undefined}
+            />
+          }
         />
-      )}
-      {/* Sidebar drawer */}
-      <div
-        ref={drawerRef}
-        onTouchStart={selectedVideo ? onDrawerTouchStart : undefined}
-        onTouchMove={selectedVideo ? onDrawerTouchMove : undefined}
-        onTouchEnd={selectedVideo ? onDrawerTouchEnd : undefined}
-        className={`${
-          selectedVideo
-            ? `fixed z-50 inset-y-0 left-0 w-3/4 md:relative md:w-[420px] md:min-w-[420px] ${dragOffset == null ? "transition-transform duration-300" : ""} ${sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`
-            : "w-full"
-        } h-full flex flex-col bg-[#1c1714] ${selectedVideo ? "border-r border-[#302a22]" : ""} p-3`}
-        style={selectedVideo && dragOffset != null ? { transform: `translateX(${dragOffset}px)` } : undefined}
-      >
+      ) : (
+      <div className={`${selectedVideo ? "w-[420px] min-w-[420px] border-r border-[#302a22]" : "w-full"} h-full flex flex-col bg-[#1c1714] p-3`}>
         <div className="flex items-center justify-between mb-3 px-1 gap-3">
           <div className="flex items-center gap-2 shrink-0">
-            <h1 className="text-lg font-bold text-[#d4c5b0]"><button onClick={() => { setSelectedVideo(null); setSidebarOpen(false); }} className="cursor-pointer hover:text-[#e8d9c4]">Tubo</button></h1>
+            <h1 className="text-lg font-bold text-[#d4c5b0]"><button onClick={() => { setSelectedVideo(null); }} className="cursor-pointer hover:text-[#e8d9c4]">Tubo</button></h1>
             <ProfileSwitcher
               profiles={profiles}
               activeProfile={currentProfile}
@@ -688,7 +688,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
             />
           </div>
           {!selectedVideo && (
-            <div className="relative flex-1 max-w-md hidden md:block">
+            <div className="relative flex-1 max-w-md">
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -725,29 +725,9 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
           </div>
         </div>
 
-        {/* Search bar for sidebar mode or mobile */}
+        {/* Search bar for sidebar mode */}
         {selectedVideo && (
           <div className="relative mb-2 px-1">
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search videos..."
-              className="w-full px-3 py-2 rounded-lg bg-[#0e0c0a] border border-[#3a332a] focus:outline-none focus:border-[#a08860] text-[#c4b5a0] placeholder-[#5a5044] text-sm"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => { setSearchQuery(""); setSearchResults([]); }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5a5044] hover:text-[#8a7e6e] cursor-pointer"
-              >
-                &times;
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Mobile search bar when no video selected */}
-        {!selectedVideo && (
-          <div className="relative mb-2 px-1 md:hidden">
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -799,11 +779,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
                   video={v}
                   isActive={selectedVideo?.videoId === v.videoId}
                   watched={watchedIds.has(v.videoId)}
-                  onClick={() => {
-                    markWatched(v.videoId);
-                    setSelectedVideo(v);
-                    setSidebarOpen(false);
-                  }}
+                  onClick={() => openVideo(v)}
                 />
               ))}
             </>
@@ -826,15 +802,11 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
                   watched={watchedIds.has(v.videoId)}
                   queued={queue.some((q) => q.videoId === v.videoId)}
                   grid={!selectedVideo}
-                  onClick={() => {
-                    markWatched(v.videoId);
-                    setSelectedVideo(v);
-                    setSidebarOpen(false);
-                  }}
+                  onClick={() => openVideo(v)}
                   onQueue={() => addToQueue(v)}
                 />
               ))}
-              {(allSelected ? Object.keys(pageTokensRef.current).length > 0 : [...selectedChannels].some(h => pageTokensRef.current[h])) && (
+              {hasMore && (
                 <div ref={sentinelRef} className="py-4 text-center text-sm text-[#5a5044]">
                   {loadingMore ? "Loading..." : ""}
                 </div>
@@ -844,110 +816,25 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
         </div>
       </div>
 
-      {/* Player */}
-      {selectedVideo && (
-        <div className="flex-1 min-w-0 flex flex-col bg-[#141110] overflow-hidden">
-          <div className="flex items-center justify-between p-2 md:px-4">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 text-[#5a5044] hover:text-[#8a7e6e] text-lg cursor-pointer"
-            >
-              &#9776;
-            </button>
-            <div className="flex items-center gap-1 ml-auto">
-              {hasPip && (
-                <button
-                  onClick={handlePip}
-                  className="p-2 text-[#5a5044] hover:text-[#8a7e6e] text-sm cursor-pointer"
-                  title="Picture in Picture"
-                >
-                  PiP
-                </button>
-              )}
-              <button
-                onClick={() => setSelectedVideo(null)}
-                className="p-2 text-[#5a5044] hover:text-[#8a7e6e] text-xl cursor-pointer"
-              >
-                &times;
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 min-h-0 flex flex-col p-2 md:p-4 overflow-y-auto">
-            <YouTubePlayer
-              ref={playerRef}
-              videoId={selectedVideo.videoId}
-              onEnded={queue.length > 0 ? playNext : undefined}
-            />
-            <div className="mt-3 space-y-2 px-1">
-              <div className="flex items-start gap-2">
-                <h2 className="flex-1 min-w-0 text-lg font-semibold text-[#d4c5b0] leading-snug">{selectedVideo.title}</h2>
-                <a
-                  href={`https://www.youtube.com/watch?v=${selectedVideo.videoId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 p-1 text-[#5a5044] hover:text-[#8a7e6e]"
-                  title="Open in YouTube"
-                  aria-label="Open in YouTube"
-                >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                    <path d="M15 3h6v6" />
-                    <path d="M10 14 21 3" />
-                  </svg>
-                </a>
-              </div>
-              <div className="flex items-center gap-3 text-sm text-[#8a7e6e]">
-                <span className="font-medium text-[#c4b5a0]">{selectedVideo.channelTitle}</span>
-                <span>{new Date(selectedVideo.publishedAt).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
-              </div>
-              {selectedVideo.description && (
-                <p className="text-sm text-[#8a7e6e] whitespace-pre-line leading-relaxed">{selectedVideo.description}</p>
-              )}
-            </div>
-            {queue.length > 0 && (
-              <div className="mt-3 space-y-1">
-                <p className="text-xs text-[#5a5044] font-semibold uppercase tracking-wider">Up next ({queue.length})</p>
-                {queue.map((v, i) => (
-                  <div key={v.videoId} className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#1c1714]">
-                    <span className="text-xs text-[#5a5044] w-4 text-center shrink-0">{i + 1}</span>
-                    <p className="text-sm text-[#c4b5a0] truncate flex-1">{v.title}</p>
-                    <button
-                      onClick={() => removeFromQueue(v.videoId)}
-                      className="text-[#5a5044] hover:text-red-400 cursor-pointer text-sm shrink-0"
-                    >
-                      &times;
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
       )}
 
-      {settingsOpen && !isAllProfile && (
+      {selectedVideo && (
+        <WatchPane
+          mode={!isMobile ? "desktop" : minimized ? "mini" : "full"}
+          video={selectedVideo}
+          avatar={channelInfos.get(selectedVideo.handle)?.thumbnail}
+          queue={queue}
+          onPlayQueued={playQueued}
+          onRemoveQueued={removeFromQueue}
+          onMinimize={minimizePlayer}
+          onExpand={() => setMinimized(false)}
+          onClose={closePlayer}
+        />
+      )}
+
+      {settingsOpen && !isMobile && !isAllProfile && (
         <SettingsPanel
-          channels={channels}
-          channelInfos={channelInfos}
-          activeProfile={currentProfile}
-          filterShorts={filterShorts}
-          userName={user.displayName || ""}
-          userPhoto={user.photoURL || ""}
-          onAdd={handleAddChannel}
-          onRemove={handleRemoveChannel}
-          onUpdateProfile={(updates) => {
-            updateConfig((prev) => ({
-              ...prev,
-              profiles: prev.profiles.map((p) =>
-                p.id === activeProfileId ? { ...p, ...updates } : p
-              ),
-            }));
-          }}
-          onToggleFilterShorts={() => {
-            updateConfig((prev) => ({ ...prev, filterShorts: !prev.filterShorts }));
-          }}
-          onSignOut={handleSignOut}
-          onImportSubscriptions={() => { setSettingsOpen(false); setImportOpen(true); }}
+          {...settingsProps}
           onClose={() => setSettingsOpen(false)}
         />
       )}

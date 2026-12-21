@@ -90,14 +90,14 @@ export default function ImportWizard({
   ).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/60" onClick={onClose}>
       <div
-        className="bg-[#252019] border border-[#3a332a] rounded-2xl w-full max-w-lg mx-4 p-6 space-y-4 max-h-[85vh] flex flex-col"
+        className="bg-[#252019] border border-[#3a332a] rounded-t-3xl md:rounded-2xl w-full max-w-lg md:mx-4 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:p-6 space-y-4 h-[92dvh] md:h-auto md:max-h-[85dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-[#d4c5b0]">Import Subscriptions</h2>
-          <button onClick={onClose} className="text-[#5a5044] hover:text-[#8a7e6e] text-xl cursor-pointer">
+          <button onClick={onClose} aria-label="Close" className="w-11 h-11 -mr-2 text-[#94887a] hover:text-[#c4b5a0] text-2xl md:text-xl cursor-pointer">
             &times;
           </button>
         </div>
@@ -118,13 +118,13 @@ export default function ImportWizard({
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter..."
-                className="flex-1 px-3 py-2 rounded-lg bg-[#0e0c0a] border border-[#3a332a] focus:outline-none focus:border-[#a08860] text-[#c4b5a0] placeholder-[#5a5044] text-sm"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#0e0c0a] border border-[#3a332a] focus:outline-none focus:border-[#a08860] text-[#c4b5a0] placeholder-[#5a5044] text-sm"
               />
-              <button onClick={selectAll} className="text-xs text-[#8a7e6e] hover:text-[#c4b5a0] cursor-pointer whitespace-nowrap">All</button>
-              <button onClick={selectNone} className="text-xs text-[#8a7e6e] hover:text-[#c4b5a0] cursor-pointer whitespace-nowrap">None</button>
+              <button onClick={selectAll} className="h-11 px-2 text-sm md:text-xs text-[#a89a86] hover:text-[#c4b5a0] cursor-pointer whitespace-nowrap">All</button>
+              <button onClick={selectNone} className="h-11 px-2 text-sm md:text-xs text-[#a89a86] hover:text-[#c4b5a0] cursor-pointer whitespace-nowrap">None</button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-1 min-h-0">
+            <div className="flex-1 overflow-y-auto overscroll-contain space-y-1 min-h-0">
               {filtered.map((sub) => {
                 const selected = assignments.has(sub.handle);
                 const profileId = assignments.get(sub.handle);
@@ -139,14 +139,14 @@ export default function ImportWizard({
                     <img src={sub.thumbnail} alt="" className="w-8 h-8 rounded-full shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-[#c4b5a0] truncate">{sub.title}</p>
-                      <p className="text-xs text-[#5a5044]">@{sub.handle}</p>
+                      <p className="text-xs text-[#94887a] truncate">@{sub.handle}</p>
                     </div>
                     {selected && profiles.length > 1 && (
                       <select
                         value={profileId}
                         onChange={(e) => { e.stopPropagation(); setProfile(sub.handle, e.target.value); }}
                         onClick={(e) => e.stopPropagation()}
-                        className="px-2 py-1 rounded bg-[#1c1714] border border-[#3a332a] text-xs text-[#c4b5a0] cursor-pointer"
+                        className="max-w-[45%] h-10 md:h-auto px-2 py-1 rounded bg-[#1c1714] border border-[#3a332a] text-xs text-[#c4b5a0] cursor-pointer"
                       >
                         {profiles.map((p) => (
                           <option key={p.id} value={p.id}>{p.emoji} {p.name}</option>
@@ -161,7 +161,7 @@ export default function ImportWizard({
             <button
               onClick={() => onImport(assignments)}
               disabled={assignments.size === 0}
-              className="w-full py-2 rounded-lg bg-[#7a6a50] hover:bg-[#8a7a60] text-[#1c1714] font-medium cursor-pointer disabled:opacity-50"
+              className="w-full py-3 md:py-2 rounded-lg bg-[#7a6a50] hover:bg-[#8a7a60] text-[#1c1714] font-medium cursor-pointer disabled:opacity-50"
             >
               Import {assignments.size} channel{assignments.size !== 1 ? "s" : ""}
             </button>

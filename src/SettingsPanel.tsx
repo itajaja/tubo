@@ -1,24 +1,12 @@
-import { useState, useEffect, useRef } from "react";
-import { Profile } from "./profiles";
+import { ReactNode, useState, useEffect, useRef } from "react";
+import { Profile, ALL_PROFILE_ID } from "./profiles";
 import { searchChannels, ChannelSearchResult } from "./youtube";
 import { ChannelInfo } from "./utils";
 import EmojiPickerButton from "./EmojiPickerButton";
+import ChannelAvatar from "./ChannelAvatar";
+import { CloseIcon } from "./icons";
 
-export default function SettingsPanel({
-  channels,
-  channelInfos,
-  activeProfile,
-  filterShorts,
-  userName,
-  userPhoto,
-  onAdd,
-  onRemove,
-  onUpdateProfile,
-  onToggleFilterShorts,
-  onSignOut,
-  onImportSubscriptions,
-  onClose,
-}: {
+interface SettingsProps {
   channels: string[];
   channelInfos: Map<string, ChannelInfo>;
   activeProfile: Profile;
@@ -31,12 +19,30 @@ export default function SettingsPanel({
   onToggleFilterShorts: () => void;
   onSignOut: () => void;
   onImportSubscriptions: () => void;
-  onClose: () => void;
-}) {
+  /** Shown only when given. Confirmation is handled here. */
+  onDeleteProfile?: () => void;
+}
+
+/** Settings body, shown in a dialog on desktop and as a tab on mobile. */
+export function SettingsContent({
+  channels,
+  channelInfos,
+  activeProfile,
+  filterShorts,
+  userName,
+  userPhoto,
+  onAdd,
+  onRemove,
+  onUpdateProfile,
+  onToggleFilterShorts,
+  onSignOut,
+  onImportSubscriptions,
+  onDeleteProfile,
+}: SettingsProps) {
+  const isAllProfile = activeProfile.id === ALL_PROFILE_ID;
   const [newChannel, setNewChannel] = useState("");
   const [suggestions, setSuggestions] = useState<ChannelSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
   const [profileName, setProfileName] = useState(activeProfile.name);
   const [profileEmoji, setProfileEmoji] = useState(activeProfile.emoji);
@@ -44,13 +50,12 @@ export default function SettingsPanel({
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const q = newChannel.trim();
-    if (q.length < 2) { setSuggestions([]); setShowSuggestions(false); return; }
+    if (q.length < 2) { setSuggestions([]); setSearching(false); return; }
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
       try {
         const results = await searchChannels(q);
         setSuggestions(results.filter(r => r.handle && !channels.includes(r.handle)));
-        setShowSuggestions(true);
       } catch {
         setSuggestions([]);
       } finally {
@@ -64,9 +69,143 @@ export default function SettingsPanel({
     onAdd(result.handle);
     setNewChannel("");
     setSuggestions([]);
-    setShowSuggestions(false);
   };
 
+  return (
+    <div className="space-y-7 md:space-y-6">
+      {isAllProfile ? (
+        <p className="text-sm leading-relaxed text-[#94887a]">
+          You're viewing all profiles together. Switch to a single profile to edit it and its channels.
+        </p>
+      ) : (
+        <>
+          <Section title="Profile">
+            <div className="flex items-center gap-2">
+              <EmojiPickerButton
+                value={profileEmoji}
+                onChange={(emoji) => { setProfileEmoji(emoji); onUpdateProfile({ emoji }); }}
+              />
+              <input
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                onBlur={() => { if (profileName.trim() && profileName !== activeProfile.name) onUpdateProfile({ name: profileName.trim() }); }}
+                aria-label="Profile name"
+                className={INPUT}
+              />
+            </div>
+            {onDeleteProfile && (
+              <button
+                onClick={() => { if (window.confirm(`Delete the profile "${activeProfile.name}" and its channel list?`)) onDeleteProfile(); }}
+                className="h-11 text-sm text-red-400 cursor-pointer"
+              >
+                Delete profile
+              </button>
+            )}
+          </Section>
+
+          <Section title={`Channels (${channels.length})`}>
+            <div className="relative">
+              <input
+                value={newChannel}
+                onChange={(e) => setNewChannel(e.target.value)}
+                placeholder="Add a channel..."
+                aria-label="Add a channel"
+                className={INPUT}
+              />
+              {searching && (
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#94887a]">...</span>
+              )}
+            </div>
+            {suggestions.length > 0 && (
+              <div className="rounded-lg bg-[#1c1714] border border-[#3a332a] overflow-hidden">
+                {suggestions.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => selectSuggestion(s)}
+                    className="flex items-center gap-3 w-full px-3 py-2.5 md:py-2 text-left hover:bg-[#302a22] cursor-pointer transition-colors"
+                  >
+                    <ChannelAvatar src={s.thumbnail} name={s.title} className="w-8 h-8" />
+                    <div className="min-w-0">
+                      <p className="text-sm text-[#c4b5a0] truncate">{s.title}</p>
+                      <p className="text-xs text-[#94887a] truncate">@{s.handle}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              onClick={onImportSubscriptions}
+              className="w-full h-11 md:h-10 rounded-lg border border-[#3a332a] text-sm text-[#a89a86] hover:text-[#c4b5a0] hover:border-[#5a5044] cursor-pointer transition-colors"
+            >
+              Import from YouTube
+            </button>
+            <div>
+              {channels.map((handle) => {
+                const info = channelInfos.get(handle);
+                const label = info?.title || handle;
+                return (
+                  <div key={handle} className="flex items-center gap-3 min-h-14 md:min-h-12">
+                    <ChannelAvatar src={info?.thumbnail} name={label} className="w-8 h-8" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-[#c4b5a0] truncate">{label}</p>
+                      <p className="text-xs text-[#94887a] truncate">@{handle}</p>
+                    </div>
+                    <button
+                      onClick={() => onRemove(handle)}
+                      aria-label={`Remove ${label}`}
+                      className="shrink-0 w-11 h-11 -mr-3 flex items-center justify-center text-[#94887a] hover:text-red-400 cursor-pointer"
+                    >
+                      <CloseIcon className="w-5 h-5 md:w-4 md:h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </Section>
+        </>
+      )}
+
+      <Section title="Preferences">
+        <label className="flex items-center justify-between min-h-11 cursor-pointer">
+          <span className="text-sm text-[#c4b5a0]">Hide short videos (&lt;3min)</span>
+          <button
+            role="switch"
+            aria-checked={filterShorts}
+            onClick={onToggleFilterShorts}
+            className={`w-12 h-7 rounded-full transition-colors cursor-pointer ${filterShorts ? "bg-[#7a6a50]" : "bg-[#3a332a]"}`}
+          >
+            <div className={`w-5 h-5 rounded-full bg-[#d4c5b0] transition-transform mx-1 ${filterShorts ? "translate-x-5" : "translate-x-0"}`} />
+          </button>
+        </label>
+      </Section>
+
+      <Section title="Account">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <ChannelAvatar src={userPhoto} name={userName} className="w-8 h-8" />
+            <span className="text-sm text-[#c4b5a0] truncate">{userName}</span>
+          </div>
+          <button onClick={onSignOut} className="shrink-0 h-11 text-sm text-[#94887a] hover:text-red-400 cursor-pointer">
+            Sign out
+          </button>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+const INPUT = "flex-1 min-w-0 w-full h-11 md:h-10 px-3 rounded-lg bg-[#0e0c0a] border border-[#3a332a] focus:outline-none focus:border-[#a08860] text-[#c4b5a0] placeholder-[#857969] text-sm";
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-semibold text-[#a89a86]">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export default function SettingsPanel({ onClose, ...props }: SettingsProps & { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
       <div
@@ -75,118 +214,11 @@ export default function SettingsPanel({
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-[#d4c5b0]">Settings</h2>
-          <button
-            onClick={onClose}
-            className="text-[#5a5044] hover:text-[#8a7e6e] text-xl cursor-pointer"
-          >
+          <button onClick={onClose} aria-label="Close" className="text-[#5a5044] hover:text-[#8a7e6e] text-xl cursor-pointer">
             &times;
           </button>
         </div>
-
-        {/* Account section */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#8a7e6e] uppercase tracking-wider">Account</h3>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              {userPhoto && <img src={userPhoto} alt="" className="w-8 h-8 rounded-full" referrerPolicy="no-referrer" />}
-              <span className="text-sm text-[#c4b5a0]">{userName}</span>
-            </div>
-            <button
-              onClick={onSignOut}
-              className="text-sm text-[#5a5044] hover:text-red-400 cursor-pointer"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-
-        {/* Profile section */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#8a7e6e] uppercase tracking-wider">Profile</h3>
-          <div className="flex items-center gap-2">
-            <EmojiPickerButton
-              value={profileEmoji}
-              onChange={(emoji) => { setProfileEmoji(emoji); onUpdateProfile({ emoji }); }}
-            />
-            <input
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-              onBlur={() => { if (profileName.trim() && profileName !== activeProfile.name) onUpdateProfile({ name: profileName.trim() }); }}
-              className="flex-1 px-3 py-2 rounded-lg bg-[#0e0c0a] border border-[#3a332a] text-sm text-[#c4b5a0] focus:outline-none focus:border-[#a08860]"
-            />
-          </div>
-        </div>
-
-        {/* Channels section */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#8a7e6e] uppercase tracking-wider">Channels</h3>
-          <div className="space-y-1">
-            {channels.map((handle) => {
-              const info = channelInfos.get(handle);
-              const label = info?.title || handle;
-              return (
-                <div key={handle} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#1c1714]">
-                  <span className="text-sm text-[#c4b5a0]">{label} <span className="text-[#5a5044]">@{handle}</span></span>
-                  <button
-                    onClick={() => onRemove(handle)}
-                    className="text-[#5a5044] hover:text-red-400 cursor-pointer text-sm"
-                  >
-                    &times;
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="relative">
-            <input
-              value={newChannel}
-              onChange={(e) => setNewChannel(e.target.value)}
-              onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
-              placeholder="Search channels..."
-              className="w-full px-3 py-2 rounded-lg bg-[#0e0c0a] border border-[#3a332a] focus:outline-none focus:border-[#a08860] text-[#c4b5a0] placeholder-[#5a5044] text-sm"
-            />
-            {searching && (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#5a5044]">...</span>
-            )}
-            {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute z-10 left-0 right-0 mt-1 rounded-lg bg-[#1c1714] border border-[#3a332a] overflow-hidden shadow-lg">
-                {suggestions.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => selectSuggestion(s)}
-                    className="flex items-center gap-3 w-full px-3 py-2 text-left hover:bg-[#302a22] cursor-pointer transition-colors"
-                  >
-                    <img src={s.thumbnail} alt="" className="w-8 h-8 rounded-full" />
-                    <div className="min-w-0">
-                      <p className="text-sm text-[#c4b5a0] truncate">{s.title}</p>
-                      <p className="text-xs text-[#5a5044]">@{s.handle}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button
-            onClick={onImportSubscriptions}
-            className="w-full py-2 rounded-lg border border-[#3a332a] text-sm text-[#8a7e6e] hover:text-[#c4b5a0] hover:border-[#5a5044] cursor-pointer transition-colors"
-          >
-            Import from YouTube
-          </button>
-        </div>
-
-        {/* Preferences section */}
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#8a7e6e] uppercase tracking-wider">Preferences</h3>
-          <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-sm text-[#c4b5a0]">Hide short videos (&lt;3min)</span>
-            <button
-              onClick={onToggleFilterShorts}
-              className={`w-10 h-5 rounded-full transition-colors cursor-pointer ${filterShorts ? "bg-[#7a6a50]" : "bg-[#3a332a]"}`}
-            >
-              <div className={`w-4 h-4 rounded-full bg-[#d4c5b0] transition-transform mx-0.5 ${filterShorts ? "translate-x-5" : "translate-x-0"}`} />
-            </button>
-          </label>
-        </div>
+        <SettingsContent {...props} />
       </div>
     </div>
   );

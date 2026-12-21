@@ -13,7 +13,10 @@ Distraction-free YouTube video viewer. Shows latest videos from a curated list o
 
 ## Key files
 
-- `src/App.tsx` — Main UI: API key prompt, channel pills, video list with infinite scroll, embedded player
+- `src/App.tsx` — State and data loading, sign-in screen, desktop layout
+- `src/MobileBrowse.tsx` — Mobile shell: bottom tabs (Videos, Search, Queue, Settings); `MobileFeed.tsx` is the Videos tab
+- `src/WatchPane.tsx` — Player for desktop, mobile full-screen and mobile docked. One tree for all three: moving the iframe in the DOM restarts the video
+- `src/useIsMobile.ts` — Picks the layout. Landscape phones count as mobile, so don't rely on `md:` alone
 - `src/youtube.ts` — YouTube Data API v3 helpers (resolve channels, fetch videos with pagination)
 - `src/channels.ts` — Channel list management with localStorage persistence
 - `webpack.config.js` — Build config, production publicPath set to `/tubo/` for GitHub Pages

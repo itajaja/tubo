@@ -30,7 +30,11 @@ export default function EmojiPickerButton({
   useEffect(() => {
     if (!open || !btnRef.current) return;
     const rect = btnRef.current.getBoundingClientRect();
-    setPos({ top: rect.bottom + 4, left: rect.left });
+    // Keep the picker (about 352x435) on screen on phones.
+    setPos({
+      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 443)),
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 360)),
+    });
   }, [open]);
 
   return (
@@ -39,7 +43,7 @@ export default function EmojiPickerButton({
         ref={btnRef}
         type="button"
         onClick={() => setOpen(!open)}
-        className="w-10 h-9 rounded-lg bg-[#0e0c0a] border border-[#3a332a] text-center text-sm cursor-pointer hover:border-[#a08860] transition-colors"
+        className="shrink-0 w-11 h-11 md:w-10 md:h-9 rounded-lg bg-[#0e0c0a] border border-[#3a332a] text-center text-sm cursor-pointer hover:border-[#a08860] transition-colors"
       >
         {value || "\u{1F4C1}"}
       </button>
