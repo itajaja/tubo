@@ -16,6 +16,7 @@ export interface Video {
   title: string;
   description: string;
   thumbnail: string;
+  largeThumbnail?: { url: string; width: number };
   channelTitle: string;
   publishedAt: string;
   handle: string;
@@ -23,6 +24,12 @@ export interface Video {
 
 export interface VideoWithDetails extends Video {
   duration: number; // seconds
+}
+
+// The regular thumbnail is 320px wide, too soft for full-width cards on phones.
+function largeThumbnail(thumbnails: any): Video["largeThumbnail"] {
+  const t = thumbnails.maxres || thumbnails.standard || thumbnails.high;
+  return t?.width ? { url: t.url, width: t.width } : undefined;
 }
 
 async function ytFetch(endpoint: string, params: Record<string, string>) {
@@ -82,6 +89,7 @@ export async function getLatestVideos(
     thumbnail:
       item.snippet.thumbnails.medium?.url ||
       item.snippet.thumbnails.default?.url,
+    largeThumbnail: largeThumbnail(item.snippet.thumbnails),
     channelTitle: item.snippet.channelTitle,
     publishedAt: item.snippet.publishedAt,
     handle,
@@ -104,6 +112,7 @@ export async function getVideoById(videoId: string): Promise<VideoWithDetails | 
     thumbnail:
       item.snippet.thumbnails.medium?.url ||
       item.snippet.thumbnails.default?.url,
+    largeThumbnail: largeThumbnail(item.snippet.thumbnails),
     channelTitle: item.snippet.channelTitle,
     publishedAt: item.snippet.publishedAt,
     handle: "",
@@ -155,6 +164,7 @@ export async function searchVideos(query: string): Promise<VideoWithDetails[]> {
     title: item.snippet.title,
     description: item.snippet.description || "",
     thumbnail: item.snippet.thumbnails.medium?.url || item.snippet.thumbnails.default?.url,
+    largeThumbnail: largeThumbnail(item.snippet.thumbnails),
     channelTitle: item.snippet.channelTitle,
     publishedAt: item.snippet.publishedAt,
     handle: "",
