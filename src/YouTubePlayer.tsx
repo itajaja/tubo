@@ -32,6 +32,7 @@ function loadYTApi(): Promise<void> {
 
 export interface YouTubePlayerHandle {
   play: () => void;
+  restart: () => void;
   pause: () => void;
 }
 
@@ -49,6 +50,10 @@ const YouTubePlayer = forwardRef<YouTubePlayerHandle, {
 
   useImperativeHandle(ref, () => ({
     play: () => playerRef.current?.playVideo?.(),
+    restart: () => {
+      playerRef.current?.seekTo?.(0, true);
+      playerRef.current?.playVideo?.();
+    },
     pause: () => playerRef.current?.pauseVideo?.(),
   }));
 

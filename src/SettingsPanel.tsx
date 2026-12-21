@@ -50,7 +50,7 @@ export function SettingsContent({
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const q = newChannel.trim();
-    if (q.length < 2) { setSuggestions([]); return; }
+    if (q.length < 2) { setSuggestions([]); setSearching(false); return; }
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
       try {
@@ -69,7 +69,6 @@ export function SettingsContent({
     onAdd(result.handle);
     setNewChannel("");
     setSuggestions([]);
-   
   };
 
   return (

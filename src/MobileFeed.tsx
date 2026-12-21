@@ -53,7 +53,7 @@ export default function MobileFeed({
       const progress = Math.min(1, d / PULL_THRESHOLD);
       spinner.style.transition = d > 0 ? "none" : "";
       spinner.style.opacity = d > 0 ? String(progress) : "";
-      spinner.style.transform = d > 0 ? `translate(-50%, ${progress * 64}px) rotate(${progress * 270}deg)` : "";
+      spinner.style.transform = d > 0 ? `translateY(${progress * 64}px) rotate(${progress * 270}deg)` : "";
     },
     onRelease: onRefresh,
   });

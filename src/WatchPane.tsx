@@ -41,7 +41,13 @@ export default function WatchPane({ mode, video, avatar, queue, onPlayQueued, on
   const paneRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const youtubeUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
-  const playNext = queue.length > 0 ? () => onPlayQueued(queue[0].videoId) : undefined;
+  const playQueued = (videoId: string) => {
+    onPlayQueued(videoId);
+    // The current video can be queued again. Its id doesn't change then, so
+    // nothing would tell the player to start over.
+    if (videoId === video.videoId) playerRef.current?.restart();
+  };
+  const playNext = queue.length > 0 ? () => playQueued(queue[0].videoId) : undefined;
 
   usePullDown(paneRef, {
     enabled: mode === "full",
@@ -98,7 +104,7 @@ export default function WatchPane({ mode, video, avatar, queue, onPlayQueued, on
                 <p className="text-sm text-[#8a7e6e] whitespace-pre-line leading-relaxed">{video.description}</p>
               )}
             </div>
-            <UpNext queue={queue} onPlay={onPlayQueued} onRemove={onRemoveQueued} />
+            <UpNext queue={queue} onPlay={playQueued} onRemove={onRemoveQueued} />
           </>
         )}
 
@@ -113,7 +119,7 @@ export default function WatchPane({ mode, video, avatar, queue, onPlayQueued, on
                   <p className="text-[13px] text-[#94887a]">{formatDate(video.publishedAt)}</p>
                 </div>
               </div>
-              <UpNext queue={queue} onPlay={onPlayQueued} onRemove={onRemoveQueued} touch />
+              <UpNext queue={queue} onPlay={playQueued} onRemove={onRemoveQueued} touch />
               {video.description && <Description key={video.videoId} text={video.description} />}
             </div>
             {/* Actions sit within thumb reach; in landscape they become a rail beside the video. */}

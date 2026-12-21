@@ -206,6 +206,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   const loadMoreRef = useRef<(() => Promise<void>) | null>(null);
   const genRef = useRef(0);
   const loadingMoreRef = useRef(false);
+  const loadIdRef = useRef(0);
   const pendingVideoIdRef = useRef<string | null>(initialUrlState.videoId);
 
   // Wrap YouTube API calls with token refresh on 401
@@ -223,6 +224,11 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   }, []);
 
   const loadVideos = useCallback(async () => {
+    // A slower load for the previous profile must not overwrite this one, and
+    // neither must a page that loadMore requested before it.
+    const loadId = ++loadIdRef.current;
+    const isStale = () => loadId !== loadIdRef.current;
+    genRef.current++;
     setLoading(true);
     setError(null);
     pageTokensRef.current = {};
@@ -234,6 +240,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
           return ch ? { handle, ...ch } : null;
         })
       );
+      if (isStale()) return;
       const resolved = channelResults
         .filter((r) => r.status === "fulfilled" && r.value != null)
         .map((r) => (r as PromiseFulfilledResult<any>).value as ChannelInfo);
@@ -247,6 +254,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
       const videoResults = await Promise.allSettled(
         resolved.map((ch) => withRetry(() => getLatestVideos(ch.uploadsPlaylistId, ch.handle)))
       );
+      if (isStale()) return;
       const allVideos: VideoWithDetails[] = [];
       const tokens: Record<string, string> = {};
       videoResults.forEach((r, i) => {
@@ -282,9 +290,9 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
         }
       }
     } catch (err: any) {
-      setError(err.message);
+      if (!isStale()) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }, [markWatched, channels, withRetry]);
 
@@ -428,7 +436,8 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
     setSelectedChannels((prev) => {
       const next = new Set(prev);
       next.delete(handle);
-      return next;
+      // Removing the only channel in the filter would leave nothing selected.
+      return next.size > 0 ? next : new Set(channels.filter((c) => c !== handle));
     });
     setVideos((prev) => prev.filter((v) => v.handle !== handle));
   };
@@ -495,6 +504,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   }, []);
 
   const openVideo = (video: VideoWithDetails) => {
+    removeFromQueue(video.videoId); // it's playing now, not next
     markWatched(video.videoId);
     setSelectedVideo(video);
     setMinimized(false);
@@ -533,6 +543,10 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
       });
       return { ...prev, profiles: updated };
     });
+    const visible = [...assignments]
+      .filter(([, pid]) => isAllProfile || pid === activeProfileId)
+      .map(([handle]) => handle);
+    setSelectedChannels((prev) => new Set([...prev, ...visible]));
     setImportOpen(false);
   };
 
@@ -621,7 +635,7 @@ function MainApp({ user, config, updateConfig }: MainAppProps) {
   };
 
   return (
-    <div className="flex h-dvh bg-[#1c1714] text-[#c4b5a0]">
+    <div className={`flex h-dvh bg-[#1c1714] text-[#c4b5a0] ${isMobile ? "" : "pt-[env(safe-area-inset-top)]"}`}>
       {isMobile ? (
         <MobileBrowse
           tab={tab}
